@@ -9,6 +9,7 @@ import PaymentLogo from '../components/PaymentLogo';
 import ThemedSelect from '../components/ThemedSelect';
 import { CategoryGlyph } from '../components/icons';
 import { invalidateFinance } from '../lib/cache';
+import { MAX_UPLOAD_BYTES, tooLargeMessage } from '../lib/uploads';
 
 const SOURCE_OPTIONS = [
   { id:'hdfc',    label:'HDFC Bank',   logo:'bank',    color:'#003087', hint:'NetBanking → Statements → Download CSV / TXT' },
@@ -154,6 +155,7 @@ export default function Import() {
 
   const handleFile = (file, password) => {
     if (!file) return;
+    if (file.size > MAX_UPLOAD_BYTES) { setParseErr({ message: tooLargeMessage(file.name), sample: '' }); return; }
     setPwFile(file);
     // Always send as multipart FormData — works for both PDF and CSV
     const fd = new FormData();

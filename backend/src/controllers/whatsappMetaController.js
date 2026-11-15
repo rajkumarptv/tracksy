@@ -1,6 +1,7 @@
 const { query } = require('../db');
 const { parseReceipt } = require('../utils/receiptParser');
 const { readReceiptWithGemini } = require('../utils/geminiReceipt');
+const { runInBackground } = require('../utils/background');
 
 const GRAPH = 'https://graph.facebook.com/v21.0';
 const TOKEN     = () => process.env.META_WA_TOKEN;
@@ -31,8 +32,7 @@ async function downloadMedia(mediaId) {
 
 /* ── OCR an image buffer → text ── */
 async function ocrImage(buffer) {
-  const { createWorker } = require('tesseract.js');
-  const worker = await createWorker('eng');
+  const worker = await require('../utils/ocrWorker').createOcrWorker();
   try {
     const { data } = await worker.recognize(buffer);
     return data.text || '';
@@ -70,6 +70,7 @@ const verify = (req, res) => {
 const receive = async (req, res) => {
   res.sendStatus(200); // ack immediately
 
+  const job = (async () => {
   try {
     const entry  = req.body.entry?.[0]?.changes?.[0]?.value;
     const msg    = entry?.messages?.[0];
@@ -171,6 +172,9 @@ const receive = async (req, res) => {
   } catch (err) {
     console.error('WA Meta webhook error:', err.message);
   }
+  })();
+  // On Vercel the function can stop right after the reply; this keeps it alive until the message is handled
+  runInBackground(job);
 };
 
 module.exports = { verify, receive };
