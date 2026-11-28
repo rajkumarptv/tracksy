@@ -112,7 +112,6 @@ export const EVENTS = {
   sample_data_removed:           { area: 'Settings', params: [], desc: 'Removed demo data' },
   data_reset:                    { area: 'Settings', params: ['scope'], desc: 'Reset data' },
   profile_updated:               { area: 'Settings', params: [], desc: 'Edited profile' },
-  password_changed:              { area: 'Settings', params: [], desc: 'Changed password' },
   notification_prefs_updated:    { area: 'Settings', params: [], desc: 'Changed notification preferences' },
   analytics_opt_out_changed:     { area: 'Settings', params: ['analytics_enabled'], desc: 'Toggled usage analytics' },
 

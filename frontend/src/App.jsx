@@ -12,7 +12,7 @@ import { FEATURES } from './config/features';
 import { pageView, setUserContext, clearUserContext } from './lib/analytics';
 
 // Auth pages load eagerly (tiny, needed first)
-import { Login, Register, OAuthCallback, ForgotPassword, ResetPassword } from './pages/Auth';
+import { Login, OAuthCallback } from './pages/Auth';
 import ConfirmHost from './components/ConfirmHost';
 
 /* After a redeploy, an already-open session references old chunk file names
@@ -111,9 +111,10 @@ export default function App() {
           <Routes>
             {/* Public */}
             <Route path="/login" element={<PublicRoute><Login /></PublicRoute>} />
-            <Route path="/register" element={<PublicRoute><Register /></PublicRoute>} />
-            <Route path="/forgot-password" element={<ForgotPassword />} />
-            <Route path="/reset-password" element={<ResetPassword />} />
+            {/* Sign-in is Google only: the old sign-up and password pages send people to the sign-in page */}
+            <Route path="/register" element={<Navigate to="/login" replace />} />
+            <Route path="/forgot-password" element={<Navigate to="/login" replace />} />
+            <Route path="/reset-password" element={<Navigate to="/login" replace />} />
             <Route path="/auth/callback" element={<OAuthCallback />} />
             <Route path="/admin" element={<ProtectedRoute><Admin /></ProtectedRoute>} />
 

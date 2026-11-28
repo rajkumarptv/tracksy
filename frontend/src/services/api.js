@@ -31,14 +31,9 @@ api.interceptors.response.use(
 
 // Auth
 export const authAPI = {
-  register: (data) => api.post('/auth/register', data),
-  login: (data) => api.post('/auth/login', data),
-  forgotPassword: (data) => api.post('/auth/forgot-password', data),
-  resetPassword: (data) => api.post('/auth/reset-password', data),
   me: () => api.get('/auth/me'),
   updateProfile: (data) => api.put('/auth/profile', data),
   saveWhatsappPhone: (phone) => api.put('/whatsapp/phone', { whatsapp_phone: phone }),
-  changePassword: (data) => api.post('/auth/change-password', data),
   getNotificationPrefs: () => api.get('/auth/notification-preferences'),
   updateNotificationPrefs: (data) => api.put('/auth/notification-preferences', data),
 };

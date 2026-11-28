@@ -51,7 +51,7 @@ Built-in, with no setup: active users (daily/weekly/monthly), new users, engagem
 Turn on debug mode in your browser (install the Google Analytics Debugger extension), then **Admin → DebugView**. Do each action once and confirm exactly one event:
 
 - Open `/login` → `page_view` (title "Sign in"), URL without a query string.
-- Sign in → `login` (`method=password`). The user id appears as a hashed value, never an email.
+- Sign in with Google → `login` (`method=oauth`), or `sign_up` the first time. The user id appears as a hashed value, never an email.
 - Click the Dashboard cash-flow strip → `forecast_banner_clicked`.
 - Add an expense → `transaction_added` (`tx_type=expense`, `tx_source=manual`) and **no amount** anywhere.
 - Open `/debts?tab=payoff` → `page_view` with `?tab=payoff`; change the strategy → `payoff_method_selected`.

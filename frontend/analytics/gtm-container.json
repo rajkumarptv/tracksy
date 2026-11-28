@@ -65,7 +65,7 @@
         ],
         "firingTriggerId": [
           "2147479573",
-          "56"
+          "55"
         ],
         "tagFiringOption": "ONCE_PER_EVENT"
       },
@@ -2045,40 +2045,6 @@
         "containerId": "0",
         "fingerprint": "0",
         "tagId": "143",
-        "name": "GA4 - password_changed",
-        "type": "gaawe",
-        "parameter": [
-          {
-            "type": "BOOLEAN",
-            "key": "sendEcommerceData",
-            "value": "false"
-          },
-          {
-            "type": "TEMPLATE",
-            "key": "eventName",
-            "value": "password_changed"
-          },
-          {
-            "type": "TAG_REFERENCE",
-            "key": "measurementId",
-            "value": "GA4 - Configuration"
-          },
-          {
-            "type": "TEMPLATE",
-            "key": "eventSettingsVariable",
-            "value": "{{GA4 Event Settings}}"
-          }
-        ],
-        "firingTriggerId": [
-          "52"
-        ],
-        "tagFiringOption": "ONCE_PER_EVENT"
-      },
-      {
-        "accountId": "0",
-        "containerId": "0",
-        "fingerprint": "0",
-        "tagId": "144",
         "name": "GA4 - notification_prefs_updated",
         "type": "gaawe",
         "parameter": [
@@ -2104,7 +2070,7 @@
           }
         ],
         "firingTriggerId": [
-          "53"
+          "52"
         ],
         "tagFiringOption": "ONCE_PER_EVENT"
       },
@@ -2112,7 +2078,7 @@
         "accountId": "0",
         "containerId": "0",
         "fingerprint": "0",
-        "tagId": "145",
+        "tagId": "144",
         "name": "GA4 - analytics_opt_out_changed",
         "type": "gaawe",
         "parameter": [
@@ -2159,7 +2125,7 @@
           }
         ],
         "firingTriggerId": [
-          "54"
+          "53"
         ],
         "tagFiringOption": "ONCE_PER_EVENT"
       },
@@ -2167,7 +2133,7 @@
         "accountId": "0",
         "containerId": "0",
         "fingerprint": "0",
-        "tagId": "146",
+        "tagId": "145",
         "name": "GA4 - api_error",
         "type": "gaawe",
         "parameter": [
@@ -2229,7 +2195,7 @@
           }
         ],
         "firingTriggerId": [
-          "55"
+          "54"
         ],
         "tagFiringOption": "ONCE_PER_EVENT"
       }
@@ -3290,31 +3256,6 @@
         "containerId": "0",
         "fingerprint": "0",
         "triggerId": "52",
-        "name": "CE - password_changed",
-        "type": "CUSTOM_EVENT",
-        "customEventFilter": [
-          {
-            "type": "EQUALS",
-            "parameter": [
-              {
-                "type": "TEMPLATE",
-                "key": "arg0",
-                "value": "{{_event}}"
-              },
-              {
-                "type": "TEMPLATE",
-                "key": "arg1",
-                "value": "password_changed"
-              }
-            ]
-          }
-        ]
-      },
-      {
-        "accountId": "0",
-        "containerId": "0",
-        "fingerprint": "0",
-        "triggerId": "53",
         "name": "CE - notification_prefs_updated",
         "type": "CUSTOM_EVENT",
         "customEventFilter": [
@@ -3339,7 +3280,7 @@
         "accountId": "0",
         "containerId": "0",
         "fingerprint": "0",
-        "triggerId": "54",
+        "triggerId": "53",
         "name": "CE - analytics_opt_out_changed",
         "type": "CUSTOM_EVENT",
         "customEventFilter": [
@@ -3364,7 +3305,7 @@
         "accountId": "0",
         "containerId": "0",
         "fingerprint": "0",
-        "triggerId": "55",
+        "triggerId": "54",
         "name": "CE - api_error",
         "type": "CUSTOM_EVENT",
         "customEventFilter": [
@@ -3389,7 +3330,7 @@
         "accountId": "0",
         "containerId": "0",
         "fingerprint": "0",
-        "triggerId": "56",
+        "triggerId": "55",
         "name": "CE - user_context",
         "type": "CUSTOM_EVENT",
         "customEventFilter": [
