@@ -3,6 +3,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { billsAPI } from '../services/api';
 import { Paperclip, Upload, X, FileText, Image, Eye, Trash2, Plus } from 'lucide-react';
 import useThemeStore from '../store/themeStore';
+import { shrinkImage, MAX_UPLOAD_BYTES, MAX_UPLOAD_LABEL, tooLargeMessage } from '../lib/uploads';
 
 function fmtSize(bytes) {
   if (bytes < 1024) return bytes + ' B';
@@ -53,7 +54,7 @@ export default function BillAttachment({ txId, txName, onClose, skipLabel }) {
   const uploadMut = useMutation({
     mutationFn: (file) => billsAPI.upload(txId, file),
     onSuccess: () => { qc.invalidateQueries({ queryKey: ['bills', txId] }); setUploadErr(''); },
-    onError: () => setUploadErr('Upload failed. Max 20MB. Allowed: JPG, PNG, PDF.'),
+    onError: (e) => setUploadErr(e?.response?.status === 413 ? `That file is too large (max ${MAX_UPLOAD_LABEL}).` : `Upload failed. Max ${MAX_UPLOAD_LABEL}. Allowed: JPG, PNG, PDF.`),
   });
 
   const deleteMut = useMutation({
@@ -61,12 +62,13 @@ export default function BillAttachment({ txId, txName, onClose, skipLabel }) {
     onSuccess: () => qc.invalidateQueries({ queryKey: ['bills', txId] }),
   });
 
-  const handleFiles = (files) => {
+  const handleFiles = async (files) => {
     setUploadErr('');
     const allowed = ['image/jpeg','image/png','image/jpg','image/webp','application/pdf'];
-    for (const f of files) {
-      if (!allowed.includes(f.type)) { setUploadErr(`${f.name}: only JPG, PNG, WebP, PDF allowed`); continue; }
-      if (f.size > 20 * 1024 * 1024) { setUploadErr(`${f.name}: max 20MB`); continue; }
+    for (const original of files) {
+      if (!allowed.includes(original.type)) { setUploadErr(`${original.name}: only JPG, PNG, WebP, PDF allowed`); continue; }
+      const f = await shrinkImage(original);   // photos are shrunk to fit; PDFs are checked below
+      if (f.size > MAX_UPLOAD_BYTES) { setUploadErr(tooLargeMessage(original.name)); continue; }
       uploadMut.mutate(f);
     }
   };
@@ -132,7 +134,7 @@ export default function BillAttachment({ txId, txName, onClose, skipLabel }) {
               <div style={{ fontSize:14, fontWeight:600, color:dragging ? '#1D4ED8' : txt, marginBottom:4 }}>
                 {uploadMut.isPending ? 'Uploading…' : 'Drop bill here or click to browse'}
               </div>
-              <div style={{ fontSize:12, color:txt2 }}>JPG · PNG · PDF · Max 20MB</div>
+              <div style={{ fontSize:12, color:txt2 }}>JPG · PNG · PDF · Max 4MB (photos are shrunk automatically)</div>
             </div>
             <input ref={fileRef} type="file" accept="image/*,.pdf" multiple style={{ display:'none' }}
               onChange={e => handleFiles([...e.target.files])}/>

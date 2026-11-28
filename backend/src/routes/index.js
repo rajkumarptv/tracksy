@@ -12,8 +12,10 @@ const analyticsCtrl = require('../controllers/analyticsController');
 const forecastCtrl = require('../controllers/forecastController');
 const insightsCtrl = require('../controllers/insightsController');
 
-// multer: store uploaded files in memory (max 20 MB)
-const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 20 * 1024 * 1024 } });
+// multer: store uploaded files in memory. Vercel rejects request bodies over 4.5 MB before they reach the
+// function, so the limit there is 4 MB (the app compresses photos before upload); elsewhere it is 20 MB.
+const MAX_UPLOAD = (process.env.VERCEL ? 4 : 20) * 1024 * 1024;
+const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: MAX_UPLOAD } });
 const waCtrl = require('../controllers/whatsappController');
 const oauth = require('../middleware/oauth');
 const adminCtrl = require('../controllers/adminController');
@@ -205,7 +207,7 @@ router.get('/family/member/:id',      auth, familyCtrl.getMemberDetail);
 
 // Bill attachments — upload per transaction, serve file, delete
 const billCtrl = require('../controllers/billController');
-const billUpload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 20 * 1024 * 1024 } });
+const billUpload = multer({ storage: multer.memoryStorage(), limits: { fileSize: MAX_UPLOAD } });
 router.post('/transactions/:id/bills', auth, billUpload.single('file'), billCtrl.uploadBill);
 router.get('/transactions/:id/bills',  auth, billCtrl.getBills);
 router.get('/bills/:billId/file',      billCtrl.serveFile); // token via ?t= query param or Bearer header

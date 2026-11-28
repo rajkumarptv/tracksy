@@ -5,7 +5,11 @@ const path = require('path');
 const compression = require('compression');
 const routes = require('./routes');
 require('./middleware/oauth'); // initialise passport strategies
-require('./db/ensureColumns')().catch(() => {}); // idempotent schema guards
+// Idempotent schema guards. On Vercel every cold start would re-run all of them (about twenty requests to the
+// database), so there they only run when RUN_SCHEMA_GUARDS=1 (set it for one deploy after adding a new guard).
+if (!process.env.VERCEL || process.env.RUN_SCHEMA_GUARDS === '1') {
+  require('./db/ensureColumns')().catch(() => {});
+}
 
 const app = express();
 const PORT = process.env.PORT || 5000;
@@ -85,6 +89,9 @@ if (serveFrontend) {
 
 // Error handler
 app.use((err, _req, res, _next) => {
+  if (err?.code === 'LIMIT_FILE_SIZE') {
+    return res.status(413).json({ success: false, message: `That file is too large. The limit is ${process.env.VERCEL ? 4 : 20} MB.` });
+  }
   console.error('Unhandled error:', err);
   res.status(500).json({ success: false, message: 'Internal server error' });
 });

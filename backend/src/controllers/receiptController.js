@@ -18,8 +18,7 @@ async function preprocess(buffer) {
 
 /* OCR an image buffer → text (Tesseract) */
 async function ocrImage(buffer) {
-  const { createWorker } = require('tesseract.js');
-  const worker = await createWorker('eng');
+  const worker = await require('../utils/ocrWorker').createOcrWorker();
   try {
     const pre = await preprocess(buffer);
     const { data } = await worker.recognize(pre);
