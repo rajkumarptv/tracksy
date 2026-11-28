@@ -52,7 +52,8 @@ async function findOrCreate({ provider, id, email, firstName, lastName, avatar, 
   // Create default notification prefs
   await query('INSERT INTO notification_preferences (user_id) VALUES ($1)', [newUser.rows[0].id]);
 
-  return newUser.rows[0];
+  // `created` tells the caller this was a first sign-in (sign-up), not a return visit
+  return { ...newUser.rows[0], created: true };
 }
 
 // ── Google Strategy ───────────────────────────────────────────────────────────
@@ -107,7 +108,7 @@ passport.issueTokenRedirect = (req, res) => {
   const user  = req.user;
   const token = jwt.sign({ userId: user.id, email: user.email }, process.env.JWT_SECRET, { expiresIn: '7d' });
   // In the URL fragment, not the query string: a fragment is never sent to a server or written to access logs
-  res.redirect(`${FRONTEND_URL}/auth/callback#token=${token}`);
+  res.redirect(`${FRONTEND_URL}/auth/callback#token=${token}${user.created ? '&new=1' : ''}`);
 };
 
 passport.findOrCreate = findOrCreate;

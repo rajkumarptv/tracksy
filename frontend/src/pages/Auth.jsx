@@ -1,7 +1,6 @@
-import { useState, useEffect, useId, useRef } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
-import { Eye, EyeOff, AlertCircle, CheckCircle2, Lock, Moon, Sun, Loader2, Wallet, TrendingUp, Target, ArrowUpRight } from 'lucide-react';
-import { authAPI } from '../services/api';
+import { AlertCircle, Lock, Moon, Sun, Loader2, Wallet, TrendingUp, Target, ArrowUpRight } from 'lucide-react';
 import useAuthStore from '../store/authStore';
 import useThemeStore from '../store/themeStore';
 import { track } from '../lib/analytics';
@@ -9,9 +8,6 @@ import styles from './Auth.module.css';
 import GoogleLogo from '../components/GoogleLogo';
 
 /* ── Small building blocks ────────────────────────────────────────────────── */
-// After a failed submit, move keyboard/screen-reader focus to the first invalid field.
-const focusFirstError = () => setTimeout(() => document.querySelector('[aria-invalid="true"]')?.focus(), 0);
-
 function Logo() {
   return (
     <span className={styles.logoRow}>
@@ -31,67 +27,6 @@ function Alert({ children }) {
   );
 }
 
-function Notice({ children }) {
-  return (
-    <div className={styles.notice} role="status">
-      <CheckCircle2 size={18} aria-hidden="true" style={{ flexShrink: 0, marginTop: 1 }} />
-      <span>{children}</span>
-    </div>
-  );
-}
-
-function FieldError({ id, children }) {
-  if (!children) return null;
-  return <div id={id} className={styles.error}><AlertCircle size={14} aria-hidden="true" />{children}</div>;
-}
-
-function TextField({ label, error, hint, ...input }) {
-  const id = useId();
-  return (
-    <div className={styles.field}>
-      <label className={styles.label} htmlFor={id}>{label}</label>
-      <input id={id} className={styles.input} aria-invalid={error ? 'true' : undefined}
-        aria-describedby={error ? `${id}-err` : hint ? `${id}-hint` : undefined} {...input} />
-      {hint && !error && <div id={`${id}-hint`} className={styles.help}>{hint}</div>}
-      <FieldError id={`${id}-err`}>{error}</FieldError>
-    </div>
-  );
-}
-
-function PasswordField({ label, error, hint, aside, ...input }) {
-  const id = useId();
-  const [show, setShow] = useState(false);
-  return (
-    <div className={styles.field}>
-      <div className={styles.labelRow}>
-        <label className={styles.label} htmlFor={id}>{label}</label>
-        {aside}
-      </div>
-      <div className={styles.inputWrap}>
-        <input id={id} className={`${styles.input} ${styles.hasToggle}`} type={show ? 'text' : 'password'}
-          aria-invalid={error ? 'true' : undefined}
-          aria-describedby={error ? `${id}-err` : hint ? `${id}-hint` : undefined} {...input} />
-        <button type="button" className={styles.toggle} onClick={() => setShow(s => !s)}
-          aria-label={show ? 'Hide password' : 'Show password'} aria-pressed={show}>
-          {show ? <EyeOff size={18} /> : <Eye size={18} />}
-        </button>
-      </div>
-      {hint && !error && <div id={`${id}-hint`} className={styles.help}>{hint}</div>}
-      <FieldError id={`${id}-err`}>{error}</FieldError>
-    </div>
-  );
-}
-
-function SubmitButton({ loading, loadingText, children }) {
-  return (
-    <button type="submit" className={styles.submit} disabled={loading}>
-      {loading && <Loader2 size={18} className={styles.spin} aria-hidden="true" />}
-      {loading ? loadingText : children}
-    </button>
-  );
-}
-
-/* Static preview of the product. Figures are sample data and labelled as such. */
 function ProductPreview() {
   return (
     <div className={styles.preview} aria-hidden="true">
@@ -164,20 +99,20 @@ function AuthShell({ children }) {
 
 /* ── Continue with Google ──────────────────────────────────────────────────── */
 const GOOGLE_ERRORS = {
-  google_not_configured: 'Google sign-in is not available right now. Use your email and password.',
+  google_not_configured: 'Google sign-in is not available right now. Please try again in a few minutes.',
   google_cancelled: 'Google sign-in was cancelled.',
   google_email_unverified: 'Your Google account’s email address is not verified, so we can’t sign you in with it.',
   oauth: 'We couldn’t sign you in with Google. Please try again.',
 };
 const oauthErrorMessage = (code) => (code ? (GOOGLE_ERRORS[code] || GOOGLE_ERRORS.oauth) : '');
 
-function GoogleButton({ label = 'Continue with Google' }) {
+function GoogleButton({ label = 'Continue with Google', primary = false }) {
   const go = () => {
     window.location.href = `${import.meta.env.VITE_API_URL || '/api'}/auth/google`;
   };
   return (
     <>
-      <div className={styles.or} role="separator"><span>or</span></div>
+      {!primary && <div className={styles.or} role="separator"><span>or</span></div>}
       <button type="button" className={styles.google} onClick={go}>
         <GoogleLogo />
         {label}
@@ -186,210 +121,21 @@ function GoogleButton({ label = 'Continue with Google' }) {
   );
 }
 
-/* ── Login ─────────────────────────────────────────────────────────────────── */
+/* ── Login (Google only) ───────────────────────────────────────────────────── */
 export function Login() {
-  const navigate = useNavigate();
-  const { setAuth } = useAuthStore();
-  const [form, setForm] = useState({ email: '', password: '' });
-  const [errors, setErrors] = useState({});
   const [searchParams] = useSearchParams();
-  const [error, setError] = useState(() => oauthErrorMessage(searchParams.get('error')));
-  const [loading, setLoading] = useState(false);
-
-  const handleSubmit = async (e) => {
-    e.preventDefault();
-    const errs = {};
-    if (!form.email.trim()) errs.email = 'Enter your email address';
-    if (!form.password) errs.password = 'Enter your password';
-    setErrors(errs);
-    if (Object.keys(errs).length) { setError(''); focusFirstError(); return; }
-    setLoading(true); setError('');
-    try {
-      const res = await authAPI.login({ email: form.email.trim(), password: form.password });
-      setAuth(res.data.user, res.data.token);
-      track('login', { method: 'password' });
-      navigate('/');
-    } catch (err) {
-      setError(err.response?.data?.message || 'Login failed. Please check your credentials.');
-    } finally { setLoading(false); }
-  };
+  const error = oauthErrorMessage(searchParams.get('error'));
 
   return (
     <AuthShell>
-      <h1 className={styles.title}>Sign in</h1>
-      <p className={styles.subtitle}>Welcome back. Enter your details to continue.</p>
+      <h1 className={styles.title}>Sign in to Tracksy</h1>
+      <p className={styles.subtitle}>Use your Google account to sign in or create your account. We never see your Google password.</p>
       <Alert>{error}</Alert>
-      <form className={styles.form} onSubmit={handleSubmit} noValidate>
-        <TextField label="Email address" type="email" name="email" autoComplete="email" inputMode="email"
-          placeholder="you@example.com" value={form.email} error={errors.email}
-          onChange={e => setForm(f => ({ ...f, email: e.target.value }))} />
-        <PasswordField label="Password" name="password" autoComplete="current-password"
-          placeholder="Enter your password" value={form.password} error={errors.password}
-          aside={<Link to="/forgot-password" className={styles.link}>Forgot password?</Link>}
-          onChange={e => setForm(f => ({ ...f, password: e.target.value }))} />
-        <SubmitButton loading={loading} loadingText="Signing in…">Sign in</SubmitButton>
-      </form>
-      <GoogleButton />
-      <p className={styles.switch}>New to Tracksy? <Link to="/register">Create an account</Link></p>
+      <div style={{ marginTop: 24 }}><GoogleButton primary /></div>
     </AuthShell>
   );
 }
 
-/* ── Register ──────────────────────────────────────────────────────────────── */
-export function Register() {
-  const navigate = useNavigate();
-  const { setAuth } = useAuthStore();
-  const [form, setForm] = useState({ first_name: '', last_name: '', email: '', password: '', confirm_password: '' });
-  const [errors, setErrors] = useState({});
-  const [error, setError] = useState('');
-  const [loading, setLoading] = useState(false);
-  const set = k => e => setForm(f => ({ ...f, [k]: e.target.value }));
-
-  const handleSubmit = async (e) => {
-    e.preventDefault();
-    const errs = {};
-    if (!form.first_name.trim()) errs.first_name = 'Enter your first name';
-    if (!form.last_name.trim()) errs.last_name = 'Enter your last name';
-    if (!form.email.trim()) errs.email = 'Enter your email address';
-    if (!form.password) errs.password = 'Choose a password';
-    else if (form.password.length < 6) errs.password = 'Password must be at least 6 characters';
-    if (form.password && form.password !== form.confirm_password) errs.confirm_password = 'Passwords do not match';
-    setErrors(errs);
-    if (Object.keys(errs).length) { setError(''); focusFirstError(); return; }
-    setLoading(true); setError('');
-    try {
-      const res = await authAPI.register({ first_name: form.first_name.trim(), last_name: form.last_name.trim(), email: form.email.trim(), password: form.password });
-      setAuth(res.data.user, res.data.token);
-      track('sign_up', { method: 'password' });
-      navigate('/');
-    } catch (err) {
-      setError(err.response?.data?.message || 'Registration failed');
-    } finally { setLoading(false); }
-  };
-
-  return (
-    <AuthShell>
-      <h1 className={styles.title}>Create your account</h1>
-      <p className={styles.subtitle}>Start tracking your money in a couple of minutes. It's free.</p>
-      <Alert>{error}</Alert>
-      <form className={styles.form} onSubmit={handleSubmit} noValidate>
-        <div className={styles.row2}>
-          <TextField label="First name" name="given-name" autoComplete="given-name" placeholder="First name"
-            value={form.first_name} error={errors.first_name} onChange={set('first_name')} />
-          <TextField label="Last name" name="family-name" autoComplete="family-name" placeholder="Last name"
-            value={form.last_name} error={errors.last_name} onChange={set('last_name')} />
-        </div>
-        <TextField label="Email address" type="email" name="email" autoComplete="email" inputMode="email"
-          placeholder="you@example.com" value={form.email} error={errors.email} onChange={set('email')} />
-        <PasswordField label="Password" name="new-password" autoComplete="new-password"
-          placeholder="At least 6 characters" hint="Use at least 6 characters."
-          value={form.password} error={errors.password} onChange={set('password')} />
-        <PasswordField label="Confirm password" name="confirm-password" autoComplete="new-password"
-          placeholder="Re-enter your password" value={form.confirm_password} error={errors.confirm_password}
-          onChange={set('confirm_password')} />
-        <SubmitButton loading={loading} loadingText="Creating account…">Create account</SubmitButton>
-      </form>
-      <GoogleButton label="Sign up with Google" />
-      <p className={styles.switch}>Already have an account? <Link to="/login">Sign in</Link></p>
-    </AuthShell>
-  );
-}
-
-/* ── Forgot Password (behaviour unchanged; restyled only) ──────────────────── */
-export function ForgotPassword() {
-  const [email,   setEmail]   = useState('');
-  const [token,   setToken]   = useState('');
-  const [error,   setError]   = useState('');
-  const [loading, setLoading] = useState(false);
-
-  const handleSubmit = async (e) => {
-    e.preventDefault();
-    if (!email.trim()) { setError('Please enter your email'); return; }
-    setLoading(true); setError('');
-    try {
-      const res = await authAPI.forgotPassword({ email: email.trim() });
-      if (res.data.token) setToken(res.data.token);
-      else setError('No account found with that email.');
-    } catch (err) {
-      setError(err.response?.data?.message || 'Something went wrong. Try again.');
-    } finally { setLoading(false); }
-  };
-
-  return (
-    <AuthShell>
-      <h1 className={styles.title}>Reset your password</h1>
-      <p className={styles.subtitle}>Enter your email to get a reset link.</p>
-      <Alert>{error}</Alert>
-
-      {token ? (
-        <>
-          <Notice>Your reset link is ready and valid for 1 hour.</Notice>
-          <div className={styles.form}>
-            <Link to={`/reset-password?token=${token}`} className={styles.submit} style={{ textDecoration: 'none' }}>
-              Set a new password
-            </Link>
-          </div>
-        </>
-      ) : (
-        <form className={styles.form} onSubmit={handleSubmit} noValidate>
-          <TextField label="Email address" type="email" name="email" autoComplete="email" inputMode="email"
-            placeholder="you@example.com" value={email} onChange={e => setEmail(e.target.value)} />
-          <SubmitButton loading={loading} loadingText="Checking…">Send reset link</SubmitButton>
-        </form>
-      )}
-      <p className={styles.switch}><Link to="/login">Back to sign in</Link></p>
-    </AuthShell>
-  );
-}
-
-/* ── Reset Password (behaviour unchanged; restyled only) ───────────────────── */
-export function ResetPassword() {
-  const navigate = useNavigate();
-  const [searchParams] = useSearchParams();
-  const token = searchParams.get('token') || '';
-  const [password,  setPassword]  = useState('');
-  const [password2, setPassword2] = useState('');
-  const [error,   setError]   = useState('');
-  const [success, setSuccess] = useState(false);
-  const [loading, setLoading] = useState(false);
-
-  const handleSubmit = async (e) => {
-    e.preventDefault();
-    if (!password) { setError('Enter a new password'); return; }
-    if (password.length < 6) { setError('Password must be at least 6 characters'); return; }
-    if (password !== password2) { setError('Passwords do not match'); return; }
-    setLoading(true); setError('');
-    try {
-      await authAPI.resetPassword({ token, new_password: password });
-      setSuccess(true);
-      setTimeout(() => navigate('/login'), 3000);
-    } catch (err) {
-      setError(err.response?.data?.message || 'Reset failed. Token may have expired.');
-    } finally { setLoading(false); }
-  };
-
-  return (
-    <AuthShell>
-      <h1 className={styles.title}>Set a new password</h1>
-      <p className={styles.subtitle}>Choose a strong new password.</p>
-      <Alert>{error}</Alert>
-
-      {success ? (
-        <Notice>Your password has been reset. Taking you to sign in…</Notice>
-      ) : (
-        <form className={styles.form} onSubmit={handleSubmit} noValidate>
-          <PasswordField label="New password" name="new-password" autoComplete="new-password"
-            placeholder="At least 6 characters" value={password} onChange={e => setPassword(e.target.value)} />
-          <PasswordField label="Confirm password" name="confirm-password" autoComplete="new-password"
-            placeholder="Re-enter your password" value={password2} onChange={e => setPassword2(e.target.value)} />
-          <SubmitButton loading={loading} loadingText="Resetting…">Reset password</SubmitButton>
-        </form>
-      )}
-    </AuthShell>
-  );
-}
-
-/* ── OAuth Callback — reads ?token= from URL, stores it, redirects ─────────── */
 export function OAuthCallback() {
   const navigate = useNavigate();
   const { setAuth } = useAuthStore();
@@ -413,16 +159,19 @@ export function OAuthCallback() {
     import('../services/api').then(async ({ default: api }) => {
       try {
         let token = hash.get('token');                        // our own session token (direct Google flow)
+        let isNew = hash.get('new') === '1';
         const supabaseToken = hash.get('access_token');       // a Supabase session (Google through Supabase)
         if (!token && supabaseToken) {
           const ex = await api.post('/auth/supabase', { access_token: supabaseToken });
           token = ex.data.token;
+          isNew = !!ex.data.is_new;
         }
         if (!token) { setError('Authentication failed. No sign-in token was received.'); return; }
         // Fetch the account using the token before it is stored
         const res = await api.get('/auth/me', { headers: { Authorization: `Bearer ${token}` } });
         setAuth(res.data.user, token);
-        track('login', { method: 'oauth' });
+        if (isNew) track('sign_up', { method: 'oauth' });
+        else track('login', { method: 'oauth' });
         navigate('/', { replace: true });
       } catch (err) {
         setError(err.response?.data?.message || 'Failed to fetch account details. Please try again.');

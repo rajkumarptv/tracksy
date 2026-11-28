@@ -262,9 +262,6 @@ export function Settings() {
           {/* Notifications */}
           <NotificationPrefsSection />
 
-          {/* Security / Change Password */}
-          <ChangePasswordSection user={user} />
-
           {/* Data Backup */}
           <SectionCard icon={<Download size={18} color="#3B82F6"/>} title="Data Backup & Export">
             <div style={{ display:'flex', alignItems:'flex-start', justifyContent:'space-between', gap:16, flexWrap:'wrap' }}>
@@ -436,101 +433,6 @@ function NotificationPrefsSection() {
           </div>
         </>
       )}
-    </SectionCard>
-  );
-}
-
-/* ── Change Password section ───────────────────────────── */
-function ChangePasswordSection({ user }) {
-  const [open, setOpen] = useState2(false);
-  const [showCurrent, setShowCurrent] = useState2(false);
-  const [showNew, setShowNew] = useState2(false);
-  const [showConfirm, setShowConfirm] = useState2(false);
-  const [form, setFormPwd] = useState2({ current_password: '', new_password: '', confirm_password: '' });
-  const [error, setError2] = useState2('');
-  const [success, setSuccess2] = useState2('');
-  const [saving, setSavingPwd] = useState2(false);
-
-  const setF = (k, v) => setFormPwd(f => ({ ...f, [k]: v }));
-
-  const handleChangePwd = async () => {
-    setError2(''); setSuccess2('');
-    if (!form.current_password || !form.new_password)
-      return setError2('Please fill in all fields');
-    if (form.new_password.length < 8)
-      return setError2('New password must be at least 8 characters');
-    if (form.new_password !== form.confirm_password)
-      return setError2('New passwords do not match');
-    setSavingPwd(true);
-    try {
-      await authAPI.changePassword({ current_password: form.current_password, new_password: form.new_password });
-      track('password_changed');
-      setSuccess2('Password changed successfully!');
-      setFormPwd({ current_password: '', new_password: '', confirm_password: '' });
-      setTimeout(() => { setOpen(false); setSuccess2(''); }, 2500);
-    } catch(e) {
-      setError2(e.response?.data?.message || 'Failed to change password');
-    }
-    setSavingPwd(false);
-  };
-
-  const inputWrap = { position: 'relative', display: 'flex', alignItems: 'center' };
-  const eyeBtn = { position:'absolute', right:10, background:'none', border:'none', cursor:'pointer', color:'var(--text3)', display:'flex', padding:4 };
-
-  return (
-    <SectionCard icon={<Shield size={18} color="#047857"/>} title="Security">
-      {/* Change Password */}
-      <div style={{ borderBottom:'1px solid var(--border-light)' }}>
-        <div style={{ display:'flex', alignItems:'center', justifyContent:'space-between', padding:'12px 0', cursor:'pointer' }}
-          onClick={() => setOpen(o => !o)}>
-          <div>
-            <div style={{ fontSize:13.5, fontWeight:600, color:'var(--text)' }}>Change Password</div>
-            <div style={{ fontSize:12, color:'var(--text3)', marginTop:2 }}>
-              {user?.oauth_provider ? 'Not available for social login accounts' : 'Update your account password'}
-            </div>
-          </div>
-          {!user?.oauth_provider && <Chevron size={16} color="var(--text3)" style={{ transition:'transform .2s', transform: open ? 'rotate(90deg)' : 'rotate(0deg)' }}/>}
-        </div>
-
-        {open && !user?.oauth_provider && (
-          <div style={{ paddingBottom:16 }}>
-            {error && <div style={{ background:'rgba(220,38,38,.1)', border:'1px solid rgba(220,38,38,.3)', borderRadius:10, padding:'9px 13px', marginBottom:12, color:'#DC2626', fontSize:13 }}>{error}</div>}
-            {success && <div style={{ background:'rgba(4,120,87,.1)', border:'1px solid rgba(4,120,87,.3)', borderRadius:10, padding:'9px 13px', marginBottom:12, color:'#047857', fontSize:13 }}>{success}</div>}
-
-            {[
-              { key:'current_password', label:'Current Password', show:showCurrent, toggle:()=>setShowCurrent(s=>!s) },
-              { key:'new_password',     label:'New Password',     show:showNew,     toggle:()=>setShowNew(s=>!s) },
-              { key:'confirm_password', label:'Confirm New Password', show:showConfirm, toggle:()=>setShowConfirm(s=>!s) },
-            ].map(({ key, label, show, toggle }) => (
-              <div key={key} className="form-group" style={{ marginBottom:10 }}>
-                <label className="form-label">{label}</label>
-                <div style={inputWrap}>
-                  <input className="form-input" type={show ? 'text' : 'password'}
-                    value={form[key]} onChange={e => setF(key, e.target.value)}
-                    style={{ paddingRight:38 }} placeholder="••••••••"/>
-                  <button style={eyeBtn} onClick={toggle} type="button" tabIndex={-1}>
-                    {show ? <EyeOff size={15}/> : <Eye size={15}/>}
-                  </button>
-                </div>
-              </div>
-            ))}
-
-            <button onClick={handleChangePwd} disabled={saving}
-              style={{ marginTop:4, padding:'9px 20px', borderRadius:11, background:'#047857', color:'#fff', border:'none', fontWeight:700, fontSize:13, cursor:'pointer', opacity: saving ? .7 : 1, display:'flex', alignItems:'center', gap:8 }}>
-              <Key size={14}/> {saving ? 'Changing…' : 'Change Password'}
-            </button>
-          </div>
-        )}
-      </div>
-
-      {/* Login history note */}
-      <div style={{ display:'flex', alignItems:'center', justifyContent:'space-between', padding:'12px 0' }}>
-        <div>
-          <div style={{ fontSize:13.5, fontWeight:600, color:'var(--text)' }}>Login History</div>
-          <div style={{ fontSize:12, color:'var(--text3)', marginTop:2 }}>Review recent account activity</div>
-        </div>
-        <Chevron size={16} color="var(--text3)"/>
-      </div>
     </SectionCard>
   );
 }

@@ -28,14 +28,11 @@ const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
   router.param(name, (req, res, next, val) =>
     UUID_RE.test(val) ? next() : res.status(404).json({ success: false, message: 'Not found' })));
 
-// Auth — email/password
-router.post('/auth/register', authCtrl.register);
-router.post('/auth/login', authCtrl.login);
+// Sign-in is Google only. The old email/password endpoints answer 410 so a stale copy of the app gets a clear message.
+router.all(['/auth/register', '/auth/login', '/auth/forgot-password', '/auth/reset-password', '/auth/change-password'],
+  (_req, res) => res.status(410).json({ success: false, message: 'Password sign-in has been turned off. Use Continue with Google.' }));
 router.get('/auth/me', auth, authCtrl.getMe);
 router.put('/auth/profile', auth, authCtrl.updateProfile);
-router.post('/auth/change-password', auth, authCtrl.changePassword);
-router.post('/auth/forgot-password', authCtrl.forgotPassword);
-router.post('/auth/reset-password', authCtrl.resetPassword);
 router.get('/auth/notification-preferences', auth, authCtrl.getNotificationPrefs);
 router.put('/auth/notification-preferences', auth, authCtrl.updateNotificationPrefs);
 
@@ -85,7 +82,7 @@ router.post('/auth/supabase', async (req, res) => {
     if (!profile) return res.status(401).json({ success: false, message: 'Only Google accounts with a verified email can sign in' });
     const user = await oauth.findOrCreate({ provider: 'google', ...profile, emailVerified: true });
     const token = require('jsonwebtoken').sign({ userId: user.id, email: user.email }, process.env.JWT_SECRET, { expiresIn: process.env.JWT_EXPIRES_IN || '7d' });
-    res.json({ success: true, token });
+    res.json({ success: true, token, is_new: !!user.created });
   } catch (err) {
     console.error('Supabase sign-in error:', err.message);
     res.status(500).json({ success: false, message: 'Sign-in failed' });
