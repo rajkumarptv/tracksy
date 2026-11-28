@@ -403,7 +403,12 @@ export function OAuthCallback() {
     const hash = new URLSearchParams(window.location.hash.replace(/^#/, ''));
     window.history.replaceState(null, '', window.location.pathname);
 
-    if (hash.get('error')) { setError(hash.get('error') === 'access_denied' ? 'Google sign-in was cancelled.' : 'We couldn’t sign you in with Google. Please try again.'); return; }
+    if (hash.get('error')) {
+      const why = hash.get('error_description');
+      // Google's own "access_denied" with no explanation is the person pressing Cancel; anything else says why
+      setError(why ? `Google sign-in failed: ${why}` : hash.get('error') === 'access_denied' ? 'Google sign-in was cancelled.' : 'We couldn’t sign you in with Google. Please try again.');
+      return;
+    }
 
     import('../services/api').then(async ({ default: api }) => {
       try {
