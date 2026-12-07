@@ -30,6 +30,8 @@ export const FINANCE_KEYS = new Set([
   'budgets', 'budget-trend', 'goals', 'recurring', 'forecast', 'smart-insights',
   // net worth
   'nw-history',
+  // dashboard / analytics charts
+  'balance-history', 'analytics-overview',
 ]);
 
 /**

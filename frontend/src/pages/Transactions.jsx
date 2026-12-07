@@ -1,4 +1,5 @@
 import { useState, useMemo, useRef, useEffect } from 'react';
+import { localISO } from '../lib/dates';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useSearchParams } from 'react-router-dom';
 import { transactionsAPI, categoriesAPI, walletsAPI } from '../services/api';
@@ -318,7 +319,7 @@ export default function Transactions() {
     const monday = new Date(jan4);
     monday.setDate(jan4.getDate() - ((jan4.getDay() + 6) % 7) + (wk - 1) * 7);
     const nextMon = new Date(monday); nextMon.setDate(monday.getDate() + 7);
-    const fmt = d => d.toISOString().split('T')[0];
+    const fmt = d => `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
     return { start_date: fmt(monday), end_date: fmt(nextMon) };
   }
 
@@ -362,6 +363,7 @@ export default function Transactions() {
   const deleteMutation = useMutation({
     mutationFn: (id) => transactionsAPI.delete(id),
     onSuccess:  () => { track('transaction_deleted'); invalidateFinance(qc); },
+    onError:    (e) => alert(e.response?.data?.message || 'Could not delete the transaction'),
   });
 
   // Bulk select state
@@ -424,8 +426,8 @@ export default function Transactions() {
 
   const txList     = data?.data || [];
   const pagination = data?.pagination || {};
-  const totalIncome  = txList.filter(tx => tx.type === 'income') .reduce((s,tx) => s + parseFloat(tx.amount||0), 0);
-  const totalExpense = txList.filter(tx => tx.type === 'expense').reduce((s,tx) => s + parseFloat(tx.amount||0), 0);
+  const totalIncome  = data?.totals ? data.totals.income : txList.filter(tx => tx.type === 'income') .reduce((s,tx) => s + parseFloat(tx.amount||0), 0);
+  const totalExpense = data?.totals ? data.totals.expense : txList.filter(tx => tx.type === 'expense').reduce((s,tx) => s + parseFloat(tx.amount||0), 0);
   const grouped = groupByMonth(txList);
 
   const [deleteConfirmId, setDeleteConfirmId] = useState(null);
@@ -441,7 +443,7 @@ export default function Transactions() {
       const url = URL.createObjectURL(res.data);
       const a = document.createElement('a');
       a.href = url;
-      a.download = `tracksy-transactions-${new Date().toISOString().split('T')[0]}.csv`;
+      a.download = `tracksy-transactions-${localISO()}.csv`;
       a.click();
       URL.revokeObjectURL(url);
       track('transactions_exported');
@@ -1063,7 +1065,7 @@ function TransactionModal({ tx, onClose, onSaved, onDelete, initialType }) {
   const [catId,    setCatId]    = useState(tx?.category_id || '');
   const [status,   setStatus]   = useState(tx?.status || 'completed');
   const [date,     setDate]     = useState(
-    tx?.transaction_date ? tx.transaction_date.split('T')[0] : new Date().toISOString().split('T')[0]
+    tx?.transaction_date ? tx.transaction_date.split('T')[0] : localISO()
   );
 
   /* ── Transfer fields ──────────────────────────────────── */
@@ -1107,7 +1109,8 @@ function TransactionModal({ tx, onClose, onSaved, onDelete, initialType }) {
   const creditWallets = (wallets||[]).filter(w => CREDIT_WALLET_TYPES.includes(w.type));
 
   /* Find or auto-select CC interest category */
-  const ccInterestCat = (categories||[]).find(c =>
+  // Expense-capable categories only: an income category like "Interest Income" would be rejected.
+  const ccInterestCat = (categories||[]).filter(c => c.type !== 'income').find(c =>
     c.name?.toLowerCase().includes('credit card interest') ||
     c.name?.toLowerCase().includes('card interest') ||
     c.name?.toLowerCase().includes('interest')

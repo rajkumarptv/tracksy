@@ -3,7 +3,7 @@ const { encrypt, decryptRow } = require('../utils/crypto');
 const { parseAmount } = require('../utils/validate');
 const { addPeriod, toYMD, parseYMD } = require('../utils/dates');
 
-const decrypt = row => decryptRow(row, ['payment_name', 'description']);
+const decrypt = row => decryptRow(row, ['payment_name', 'description', 'wallet_name']);
 
 // Next run date: month-end safe (Jan 31 -> Feb 28 -> Mar 31) and free of UTC day shifts.
 // `startDate` anchors the day-of-month so monthly rules don't drift after a short month.
@@ -72,14 +72,14 @@ const update = async (req, res) => {
       UPDATE recurring_transactions
       SET wallet_id=$1, category_id=$2, type=$3, amount=$4, payment_name=$5,
           description=$6, frequency=$7, start_date=$8, end_date=$9,
-          is_active=$10, next_run=$11, updated_at=NOW()
+          is_active=COALESCE($10, is_active), next_run=COALESCE($11, next_run), updated_at=NOW()
       WHERE id=$12 AND user_id=$13 RETURNING *
     `, [
       wallet_id || null, category_id || null, type, amount,
       encrypt(payment_name), description ? encrypt(description) : null,
       frequency, start_date, end_date || null,
-      is_active !== undefined ? is_active : true,
-      next_run || start_date,
+      is_active !== undefined ? is_active : null,
+      next_run || null,
       req.params.id, req.user.userId,
     ]);
     if (!result.rows.length) return res.status(404).json({ success: false, message: 'Not found' });
@@ -112,32 +112,40 @@ const process = async (req, res) => {
     const due = await query(`
       SELECT * FROM recurring_transactions
       WHERE user_id = $2 AND is_active = true AND next_run <= $1
-        AND (end_date IS NULL OR end_date >= $1)
+        AND (end_date IS NULL OR next_run <= end_date)
     `, [today, req.user.userId]);
 
     let created = 0;
     for (const rec of due.rows) {
-      // Insert actual transaction
-      await query(`
-        INSERT INTO transactions (user_id, wallet_id, category_id, type, amount, payment_name, description, transaction_date, status, recurring_id)
-        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,'completed',$9)
-      `, [rec.user_id, rec.wallet_id, rec.category_id, rec.type, rec.amount, rec.payment_name, rec.description, rec.next_run, rec.id]);
+      let run = rec.next_run;
+      // Catch up every missed occurrence (capped), not just one per call.
+      for (let i = 0; i < 366; i++) {
+        const runYmd = toYMD(run);
+        if (runYmd > today || (rec.end_date && runYmd > toYMD(rec.end_date))) break;
+        const nextRun = calcNextRun(run, rec.frequency, rec.start_date);
+        // Past the end date there is nothing left to run, so retire the rule.
+        const finished = rec.end_date && nextRun > toYMD(rec.end_date);
+        // Claim this occurrence first: only one concurrent caller can advance next_run from `run`,
+        // so double taps / two tabs cannot post duplicates.
+        const claim = await query(`
+          UPDATE recurring_transactions SET last_run=$1, next_run=$2, is_active=$3, updated_at=NOW()
+          WHERE id=$4 AND next_run=$1 RETURNING id
+        `, [runYmd, nextRun, !finished, rec.id]);
+        if (!claim.rows.length) break;
 
-      // Update wallet balance
-      if (rec.wallet_id) {
-        const delta = rec.type === 'income' ? rec.amount : -rec.amount;
-        await query('UPDATE wallets SET balance = balance + $1 WHERE id = $2 AND user_id = $3', [delta, rec.wallet_id, rec.user_id]);
+        await query(`
+          INSERT INTO transactions (user_id, wallet_id, category_id, type, amount, payment_name, description, transaction_date, status, recurring_id)
+          VALUES ($1,$2,$3,$4,$5,$6,$7,$8,'completed',$9)
+        `, [rec.user_id, rec.wallet_id, rec.category_id, rec.type, rec.amount, rec.payment_name, rec.description, runYmd, rec.id]);
+
+        if (rec.wallet_id) {
+          const delta = rec.type === 'income' ? rec.amount : -rec.amount;
+          await query('UPDATE wallets SET balance = balance + $1 WHERE id = $2 AND user_id = $3', [delta, rec.wallet_id, rec.user_id]);
+        }
+        created++;
+        run = nextRun;
+        if (finished) break;
       }
-
-      // Advance next_run
-      const nextRun = calcNextRun(rec.next_run, rec.frequency, rec.start_date);
-      // Past the end date there is nothing left to run, so retire the rule.
-      const finished = rec.end_date && nextRun > toYMD(rec.end_date);
-      await query(`
-        UPDATE recurring_transactions SET last_run=$1, next_run=$2, is_active=$3, updated_at=NOW() WHERE id=$4
-      `, [rec.next_run, nextRun, !finished, rec.id]);
-
-      created++;
     }
 
     res.json({ success: true, processed: created });

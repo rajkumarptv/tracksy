@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { localISO } from '../lib/dates';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { Plus, Edit2, Trash2, ToggleLeft, ToggleRight, RefreshCw, Calendar, CalendarDays, CalendarRange, Sun, Repeat, Wallet, Ban } from 'lucide-react';
 import { recurringAPI, walletsAPI, categoriesAPI } from '../services/api';
@@ -28,7 +29,7 @@ function RecurringModal({ item, wallets, categories, onClose, onSave }) {
   const dateOnly = v => (v ? String(v).slice(0, 10) : '');
   const [form, setForm] = useState(item ? { ...item, start_date: dateOnly(item.start_date), end_date: dateOnly(item.end_date), next_run: dateOnly(item.next_run) } : {
     type: 'expense', amount: '', payment_name: '', description: '',
-    frequency: 'monthly', start_date: new Date().toISOString().split('T')[0],
+    frequency: 'monthly', start_date: localISO(),
     end_date: '', wallet_id: '', category_id: '', is_active: true,
   });
   const [saving, setSaving] = useState(false);

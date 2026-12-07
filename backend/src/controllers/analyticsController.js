@@ -1,3 +1,4 @@
+const { decrypt } = require('../utils/crypto');
 const { query } = require('../db');
 
 /* ── Transaction → money-flow bucket classification ──────────────────────── */
@@ -25,7 +26,8 @@ const getOverview = async (req, res) => {
     if (!start_date || !end_date) {
       const now = new Date();
       start_date = `${now.getFullYear()}-${String(now.getMonth()+1).padStart(2,'0')}-01`;
-      end_date   = `${now.getFullYear()}-${String(now.getMonth()+2).padStart(2,'0')}-01`;
+      const nm = new Date(now.getFullYear(), now.getMonth() + 1, 1);
+      end_date   = `${nm.getFullYear()}-${String(nm.getMonth()+1).padStart(2,'0')}-01`;
     }
 
     const r = await query(`
@@ -52,7 +54,7 @@ const getOverview = async (req, res) => {
       const b = classify(t.type, t.transfer_direction, t.category_name);
       if (!b) return;
       buckets[b].amount += t.amount; buckets[b].count++;
-      if (b === 'transfers' && t.payment_name) buckets.transfers.recipients.add(t.payment_name.trim().toLowerCase());
+      if (b === 'transfers' && t.payment_name) buckets.transfers.recipients.add(decrypt(t.payment_name).trim().toLowerCase());
     });
     const totalOut = moneyOut || 1;
     const moneyFlow = [
@@ -96,7 +98,7 @@ const getOverview = async (req, res) => {
     // ── Recipients / merchants (grouped by payee) ──
     const payeeMap = {};
     rows.filter(t => t.type==='expense' || (t.type==='transfer' && t.transfer_direction==='out')).forEach(t => {
-      const name = (t.payment_name || '').trim() || 'Unknown';
+      const name = (decrypt(t.payment_name) || '').trim() || 'Unknown';
       (payeeMap[name] = payeeMap[name] || { name, amount:0, count:0 });
       payeeMap[name].amount += t.amount; payeeMap[name].count++;
     });

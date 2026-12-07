@@ -125,8 +125,8 @@ export function Settings() {
   const [form, setForm2] = useState2({
     first_name: user?.first_name || '',
     last_name:  user?.last_name  || '',
-    currency:   user?.currency   || 'USD',
-    language:   user?.language   || 'en',
+    currency:   user?.currency   || currency,
+    language:   user?.language   || lang,
   });
   const [saved, setSaved]           = useState2(false);
   const [resetModal, setResetModal] = useState2(false);
@@ -142,20 +142,21 @@ export function Settings() {
     try {
       await dataAPI.sampleLoad();
       // fire the event before the hard redirect so it isn't lost with the page
-      trackThen('sample_data_loaded', {}, () => { window.location.href = '/dashboard'; });
+      trackThen('sample_data_loaded', {}, () => { window.location.href = '/'; });
     } catch (e) { setSampleBusy(''); alert(e.response?.data?.message || 'Failed to load sample data'); }
   };
   const removeSample = async () => {
     setSampleBusy('remove');
     try {
       await dataAPI.sampleRemove();
-      trackThen('sample_data_removed', {}, () => { window.location.href = '/dashboard'; });
+      trackThen('sample_data_removed', {}, () => { window.location.href = '/'; });
     } catch (e) { setSampleBusy(''); alert(e.response?.data?.message || 'Failed to remove sample data'); }
   };
 
   const mutation = useMutation2({
     mutationFn: (data) => authAPI.updateProfile(data),
     onSuccess: (res) => { track('profile_updated'); updateUser(res.data.user); setSaved(true); setTimeout(()=>setSaved(false),2500); },
+    onError: (e) => alert(e.response?.data?.message || 'Could not save profile'),
   });
 
   const initials = `${user?.first_name?.[0]||''}${user?.last_name?.[0]||''}`.toUpperCase();
@@ -212,7 +213,7 @@ export function Settings() {
                 <input className="form-input" value={form.last_name} onChange={e=>setForm2(f=>({...f,last_name:e.target.value}))}/>
               </div>
             </div>
-            <button className="btn btn-primary" disabled={mutation.isPending} onClick={()=>mutation.mutate(form)}
+            <button className="btn btn-primary" disabled={mutation.isPending} onClick={()=>mutation.mutate({ ...form, currency, language: lang })}
               style={{ background:'#1D4ED8', border:'none', boxShadow:'0 4px 14px rgba(29,78,216,.35)' }}>
               {mutation.isPending ? t('modal_saving') : t('settings_save')}
             </button>
@@ -235,7 +236,7 @@ export function Settings() {
                   ]}/>
               </div>
             </div>
-            <button className="btn btn-ghost" onClick={() => { setSaved(true); setTimeout(()=>setSaved(false),2500); }}>{t('settings_save_prefs')}</button>
+            <button className="btn btn-ghost" onClick={() => { mutation.mutate({ ...form, currency, language: lang }); }}>{t('settings_save_prefs')}</button>
           </SectionCard>
 
           {/* Privacy — hide amounts behind a password */}
