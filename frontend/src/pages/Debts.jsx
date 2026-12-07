@@ -680,12 +680,11 @@ function DebtModal({ debt, onClose, onSaved }) {
       setError('Outstanding cannot exceed credit limit'); return;
     }
     setError('');
-    const DEBT_TYPES = ['visa','mastercard','loan'];
     const bal = parseFloat(form.balance);
     mutation.mutate({
       name:              form.name.trim(),
       type:              form.type,
-      balance:           DEBT_TYPES.includes(form.type) ? -Math.abs(bal) : Math.abs(bal),
+      balance:           (DEBT_TYPES.includes(form.type) && form.type !== 'lending') ? -Math.abs(bal) : Math.abs(bal),
       last_four:         form.last_four || null,
       currency:          form.currency,
       credit_limit:      form.credit_limit      ? parseFloat(form.credit_limit)      : null,

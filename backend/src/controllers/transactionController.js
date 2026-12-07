@@ -3,10 +3,11 @@ const { randomUUID } = require('crypto');
 const { encrypt, decrypt, decryptRow } = require('../utils/crypto');
 const { recordBalanceSnapshot } = require('./dashboardController');
 const { parseAmount } = require('../utils/validate');
+const { checkCategory } = require('../utils/categoryCheck');
 
 // Fields to decrypt on every transaction row returned to client
 // payment_name is intentionally NOT encrypted — it's needed for ILIKE search
-const TX_DEC_KEYS = ['description', 'wallet_name'];
+const TX_DEC_KEYS = ['description', 'wallet_name', 'payment_name'];
 const decryptTx   = row => decryptRow(row, TX_DEC_KEYS);
 
 const CREDIT_TYPES = ['visa', 'mastercard'];
@@ -149,6 +150,12 @@ const create = async (req, res) => {
     }
 
     // ── INCOME / EXPENSE ──────────────────────────────────────────────────────
+    const catErr = await checkCategory(userId, category_id, type);
+    if (catErr) return res.status(400).json({ success: false, message: catErr });
+    if (wallet_id) {
+      const w = await query('SELECT 1 FROM wallets WHERE id=$1 AND user_id=$2', [wallet_id, userId]);
+      if (!w.rows.length) return res.status(404).json({ success: false, message: 'Wallet not found' });
+    }
     const result = await query(`
       INSERT INTO transactions (user_id, wallet_id, category_id, type, amount, description, payment_name, status, transaction_date)
       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)
@@ -184,16 +191,36 @@ const adjustWallet = (walletId, delta, userId) =>
 const update = async (req, res) => {
   try {
     const userId = req.user.userId;
-    const { wallet_id, category_id, type, amount, description, payment_name, status, transaction_date } = req.body;
-    if (parseAmount(amount) === null) {
-      return res.status(400).json({ success: false, message: 'Amount must be between ₹0.01 and ₹99,99,99,999' });
-    }
 
     // Don't allow editing transfer type via regular update
     const old = await query(
-      "SELECT wallet_id, type, amount, transfer_direction FROM transactions WHERE id=$1 AND user_id=$2 AND type != 'transfer'",
+      "SELECT wallet_id, category_id, type, amount, transfer_direction, description, payment_name, status, transaction_date FROM transactions WHERE id=$1 AND user_id=$2 AND type != 'transfer'",
       [req.params.id, userId]
     );
+    if (!old.rows.length) return res.status(404).json({ success: false, message: 'Transaction not found' });
+    // Fields omitted from the request keep their stored value instead of being wiped.
+    const has = k => Object.prototype.hasOwnProperty.call(req.body, k);
+    const o = old.rows[0];
+    const wallet_id = has('wallet_id') ? req.body.wallet_id : o.wallet_id;
+    const category_id = has('category_id') ? (req.body.category_id || null) : o.category_id;
+    const type = req.body.type || o.type;
+    const description = has('description') ? req.body.description : decrypt(o.description);
+    const payment_name = has('payment_name') ? req.body.payment_name : o.payment_name;
+    const status = req.body.status || o.status;
+    const transaction_date = req.body.transaction_date || o.transaction_date;
+    if (!['income', 'expense'].includes(type)) {
+      return res.status(400).json({ success: false, message: 'Type must be income or expense' });
+    }
+    const amount = has('amount') ? req.body.amount : o.amount;
+    if (parseAmount(amount) === null) {
+      return res.status(400).json({ success: false, message: 'Amount must be between ₹0.01 and ₹99,99,99,999' });
+    }
+    if (wallet_id) {
+      const w = await query('SELECT 1 FROM wallets WHERE id=$1 AND user_id=$2', [wallet_id, userId]);
+      if (!w.rows.length) return res.status(404).json({ success: false, message: 'Wallet not found' });
+    }
+    const catErr = await checkCategory(userId, category_id, type);
+    if (catErr) return res.status(400).json({ success: false, message: catErr });
     const result = await query(`
       UPDATE transactions SET wallet_id=$1, category_id=$2, type=$3, amount=$4,
         description=$5, payment_name=$6, status=$7, transaction_date=$8, updated_at=NOW()

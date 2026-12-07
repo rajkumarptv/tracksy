@@ -142,14 +142,14 @@ export function Settings() {
     try {
       await dataAPI.sampleLoad();
       // fire the event before the hard redirect so it isn't lost with the page
-      trackThen('sample_data_loaded', {}, () => { window.location.href = '/dashboard'; });
+      trackThen('sample_data_loaded', {}, () => { window.location.href = '/'; });
     } catch (e) { setSampleBusy(''); alert(e.response?.data?.message || 'Failed to load sample data'); }
   };
   const removeSample = async () => {
     setSampleBusy('remove');
     try {
       await dataAPI.sampleRemove();
-      trackThen('sample_data_removed', {}, () => { window.location.href = '/dashboard'; });
+      trackThen('sample_data_removed', {}, () => { window.location.href = '/'; });
     } catch (e) { setSampleBusy(''); alert(e.response?.data?.message || 'Failed to remove sample data'); }
   };
 

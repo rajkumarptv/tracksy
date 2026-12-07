@@ -93,8 +93,8 @@ function periodRange(period, extra = 0) {
   const b = new Date();
   if (off) {
     if (unit === 'week') b.setDate(b.getDate() + off * 7);
-    else if (unit === 'year') b.setFullYear(b.getFullYear() + off);
-    else b.setMonth(b.getMonth() + off);
+    else if (unit === 'year') { b.setDate(1); b.setFullYear(b.getFullYear() + off); }
+    else { b.setDate(1); b.setMonth(b.getMonth() + off); } // day 1 first: avoids Mar 31 − 1 month overflow
   }
   const y = b.getFullYear(), m = b.getMonth(), d = b.getDate();
   if (unit === 'week') {

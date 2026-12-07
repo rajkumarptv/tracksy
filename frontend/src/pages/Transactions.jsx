@@ -318,7 +318,7 @@ export default function Transactions() {
     const monday = new Date(jan4);
     monday.setDate(jan4.getDate() - ((jan4.getDay() + 6) % 7) + (wk - 1) * 7);
     const nextMon = new Date(monday); nextMon.setDate(monday.getDate() + 7);
-    const fmt = d => d.toISOString().split('T')[0];
+    const fmt = d => `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
     return { start_date: fmt(monday), end_date: fmt(nextMon) };
   }
 
@@ -1107,7 +1107,8 @@ function TransactionModal({ tx, onClose, onSaved, onDelete, initialType }) {
   const creditWallets = (wallets||[]).filter(w => CREDIT_WALLET_TYPES.includes(w.type));
 
   /* Find or auto-select CC interest category */
-  const ccInterestCat = (categories||[]).find(c =>
+  // Expense-capable categories only: an income category like "Interest Income" would be rejected.
+  const ccInterestCat = (categories||[]).filter(c => c.type !== 'income').find(c =>
     c.name?.toLowerCase().includes('credit card interest') ||
     c.name?.toLowerCase().includes('card interest') ||
     c.name?.toLowerCase().includes('interest')

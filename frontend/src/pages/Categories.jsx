@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { categoriesAPI } from '../services/api';
 import { track } from '../lib/analytics';
+import { invalidateFinance } from '../lib/cache';
 import { Topbar, EmptyState, PageLoader } from '../components/ui';
 import { Plus, Tag } from 'lucide-react';
 import useAuthStore from '../store/authStore';
@@ -36,7 +37,8 @@ export default function Categories() {
 
   const deleteMutation = useMutation({
     mutationFn: (id) => categoriesAPI.delete(id),
-    onSuccess: () => { track('category_deleted'); qc.invalidateQueries({ queryKey: ['categories'] }); },
+    onSuccess: () => { track('category_deleted'); qc.invalidateQueries({ queryKey: ['categories'] }); invalidateFinance(qc); },
+    onError: (e) => alert(e.response?.data?.message || 'Could not delete category'),
   });
 
   if (isLoading) return <PageLoader />;
@@ -165,7 +167,7 @@ export default function Categories() {
         <CategoryModal
           cat={editCat}
           onClose={() => { setShowModal(false); setEditCat(null); }}
-          onSaved={() => { qc.invalidateQueries({ queryKey:['categories'] }); setShowModal(false); setEditCat(null); }}
+          onSaved={() => { qc.invalidateQueries({ queryKey:['categories'] }); invalidateFinance(qc); setShowModal(false); setEditCat(null); }}
         />
       )}
 

@@ -1,7 +1,7 @@
 const { query } = require('../db');
 const { decryptRow } = require('../utils/crypto');
 
-const TX_DEC_KEYS = ['description', 'wallet_name'];
+const TX_DEC_KEYS = ['description', 'wallet_name', 'payment_name'];
 const decryptTx   = row => decryptRow(row, TX_DEC_KEYS);
 
 // GET /api/dashboard/summary
