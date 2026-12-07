@@ -69,14 +69,20 @@ const create = async (req, res) => {
 // PUT /api/budgets/:id
 const update = async (req, res) => {
   try {
-    const { name, amount, emoji, color } = req.body;
+    const { name, amount, emoji, color, category_id, type } = req.body;
     if (parseAmount(amount) === null) {
       return res.status(400).json({ success: false, message: 'Please enter a valid amount' });
     }
+    // category_id: omitted => keep current; '' / null => unlink; value => link
+    const hasCategory = Object.prototype.hasOwnProperty.call(req.body, 'category_id');
     const result = await query(`
-      UPDATE budgets SET name=$1, amount=$2, emoji=$3, color=$4, updated_at=NOW()
+      UPDATE budgets SET name=$1, amount=$2, emoji=$3, color=$4,
+        category_id = CASE WHEN $7::boolean THEN $8::uuid ELSE category_id END,
+        type = COALESCE($9, type),
+        updated_at=NOW()
       WHERE id=$5 AND user_id=$6 RETURNING *
-    `, [name || 'Budget', parseFloat(amount), emoji || '📌', color || '#6c5ce7', req.params.id, req.user.userId]);
+    `, [name || 'Budget', parseFloat(amount), emoji || '📌', color || '#6c5ce7', req.params.id, req.user.userId,
+        hasCategory, category_id || null, type ? (type === 'income' ? 'income' : 'expense') : null]);
     if (!result.rows.length) return res.status(404).json({ success: false, message: 'Budget not found' });
     res.json({ success: true, data: result.rows[0] });
   } catch (err) {
