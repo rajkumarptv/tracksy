@@ -446,6 +446,7 @@ function AccountModal({ mode, wallet, t, isDark, onClose, onSaved, onPay }) {
         payload.interest_rate = parseFloat(rate||0) || null;
         payload.emi_amount = computedEMI || null;
         payload.emi_day = parseInt(emiDay||0) || null;
+        payload.tenure_months = parseInt(tenure||0) || null;
       }
       if (goldLoan) {
         // no EMI; principal + rate + start date drive accrual. outstanding defaults to projected.

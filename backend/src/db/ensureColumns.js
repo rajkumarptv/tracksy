@@ -21,6 +21,9 @@ async function ensureColumns() {
     `ALTER TABLE wallets      ADD COLUMN IF NOT EXISTS statement_day INTEGER`,
     `ALTER TABLE wallets      ADD COLUMN IF NOT EXISTS payment_day INTEGER`,
     `ALTER TABLE wallets      ADD COLUMN IF NOT EXISTS start_date DATE`,
+    `ALTER TABLE saving_goals ADD COLUMN IF NOT EXISTS priority VARCHAR(10) DEFAULT 'Medium'`,
+    `ALTER TABLE saving_goals ADD COLUMN IF NOT EXISTS description TEXT`,
+    `ALTER TABLE wallets ADD COLUMN IF NOT EXISTS tenure_months INTEGER`,
     // Transfers rely on these — missing columns make transfers 500
     `ALTER TABLE transactions ADD COLUMN IF NOT EXISTS transfer_pair_id UUID`,
     `ALTER TABLE transactions ADD COLUMN IF NOT EXISTS transfer_direction VARCHAR(10)`,

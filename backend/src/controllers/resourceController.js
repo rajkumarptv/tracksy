@@ -32,32 +32,36 @@ const validateGoal = ({ name, target_amount, current_amount, monthly_contributio
 
 const createGoal = async (req, res) => {
   try {
-    const { name, target_amount, current_amount, emoji, color, target_date, monthly_contribution } = req.body;
+    const { name, target_amount, current_amount, emoji, color, target_date, monthly_contribution, priority, desc, description } = req.body;
     const err = validateGoal(req.body);
     if (err) return res.status(400).json({ success: false, message: err });
     const result = await query(`
-      INSERT INTO saving_goals (user_id, name, target_amount, current_amount, emoji, color, target_date, monthly_contribution)
-      VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING *
-    `, [req.user.userId, encrypt(name.trim()), Number(target_amount), Number(current_amount) || 0, emoji || '🎯', color || '#6c5ce7', blankToNull(target_date), Number(monthly_contribution) || 0]);
+      INSERT INTO saving_goals (user_id, name, target_amount, current_amount, emoji, color, target_date, monthly_contribution, priority, description)
+      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING *
+    `, [req.user.userId, encrypt(name.trim()), Number(target_amount), Number(current_amount) || 0, emoji || '🎯', color || '#6c5ce7', blankToNull(target_date), Number(monthly_contribution) || 0,
+      ['High','Medium','Low'].includes(priority) ? priority : 'Medium', (desc ?? description) || null]);
     res.status(201).json({ success: true, data: decryptGoal(result.rows[0]) });
   } catch (err) { res.status(500).json({ success: false, message: 'Server error' }); }
 };
 
 const updateGoal = async (req, res) => {
   try {
-    const { name, target_amount, current_amount, emoji, color, target_date, monthly_contribution } = req.body;
+    const { name, target_amount, current_amount, emoji, color, target_date, monthly_contribution, priority, desc, description } = req.body;
     const err = validateGoal(req.body);
     if (err) return res.status(400).json({ success: false, message: err });
     const result = await query(`
       UPDATE saving_goals SET name=$1, target_amount=$2,
         current_amount = COALESCE($3, current_amount), emoji = COALESCE($4, emoji), color = COALESCE($5, color),
-        target_date=$6, monthly_contribution = COALESCE($7, monthly_contribution), updated_at=NOW()
+        target_date=$6, monthly_contribution = COALESCE($7, monthly_contribution),
+        priority = COALESCE($10, priority), description = CASE WHEN $11::boolean THEN $12 ELSE description END, updated_at=NOW()
       WHERE id=$8 AND user_id=$9 RETURNING *
     `, [encrypt(name.trim()), Number(target_amount),
         current_amount === undefined || current_amount === '' ? null : (Number(current_amount) || 0),
         emoji || null, color || null, blankToNull(target_date),
         monthly_contribution === undefined || monthly_contribution === '' ? null : (Number(monthly_contribution) || 0),
-        req.params.id, req.user.userId]);
+        req.params.id, req.user.userId,
+        ['High','Medium','Low'].includes(priority) ? priority : null,
+        desc !== undefined || description !== undefined, (desc ?? description) || null]);
     if (!result.rows.length) return res.status(404).json({ success: false, message: 'Goal not found' });
     res.json({ success: true, data: decryptGoal(result.rows[0]) });
   } catch (err) { res.status(500).json({ success: false, message: 'Server error' }); }
@@ -94,16 +98,16 @@ const getAllWallets = async (req, res) => {
 
 const createWallet = async (req, res) => {
   try {
-    const { name, type, last_four, balance, color, credit_limit, interest_rate, total_loan_amount, emi_amount, emi_day, due_date, start_date, statement_day, payment_day } = req.body;
+    const { name, type, last_four, balance, color, credit_limit, interest_rate, total_loan_amount, emi_amount, emi_day, due_date, start_date, statement_day, payment_day, tenure_months } = req.body;
     if (!name || !String(name).trim() || !type) return res.status(400).json({ success: false, message: 'Name and type are required' });
     if (balance !== undefined && balance !== '' && !Number.isFinite(Number(balance))) return res.status(400).json({ success: false, message: 'Balance must be a number' });
     const result = await query(`
-      INSERT INTO wallets (user_id, name, type, last_four, balance, color, credit_limit, interest_rate, total_loan_amount, emi_amount, emi_day, due_date, start_date, statement_day, payment_day)
-      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15) RETURNING *
+      INSERT INTO wallets (user_id, name, type, last_four, balance, color, credit_limit, interest_rate, total_loan_amount, emi_amount, emi_day, due_date, start_date, statement_day, payment_day, tenure_months)
+      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16) RETURNING *
     `, [req.user.userId, encrypt(name), type, last_four, balance || 0, color || '#6c5ce7',
         credit_limit || null, interest_rate || null, total_loan_amount || null,
         emi_amount || null, emi_day || null, due_date || null, start_date || null,
-        statement_day || null, payment_day || null]);
+        statement_day || null, payment_day || null, parseInt(tenure_months) || null]);
     res.status(201).json({ success: true, data: decryptWallet(result.rows[0]) });
   } catch (err) { res.status(500).json({ success: false, message: 'Server error' }); }
 };
@@ -119,14 +123,14 @@ const updateWallet = async (req, res) => {
     if (balance !== null && balance !== '' && !Number.isFinite(Number(balance))) return res.status(400).json({ success: false, message: 'Balance must be a number' });
     const result = await query(`
       UPDATE wallets SET name=$1, type=$2, last_four=$3, balance=$4, color=$5,
-        credit_limit=$6, interest_rate=$7, total_loan_amount=$8, emi_amount=$9, emi_day=$10, due_date=$11, start_date=$12, statement_day=$13, payment_day=$14, updated_at=NOW()
+        credit_limit=$6, interest_rate=$7, total_loan_amount=$8, emi_amount=$9, emi_day=$10, due_date=$11, start_date=$12, statement_day=$13, payment_day=$14, tenure_months=$17, updated_at=NOW()
       WHERE id=$15 AND user_id=$16 RETURNING *
     `, [Object.prototype.hasOwnProperty.call(req.body, 'name') ? encrypt(req.body.name) : cur.name,
         pick('type'), pick('last_four'), balance || 0, pick('color') || '#6c5ce7',
         pick('credit_limit') || null, pick('interest_rate') || null, pick('total_loan_amount') || null,
         pick('emi_amount') || null, pick('emi_day') || null, pick('due_date') || null, pick('start_date') || null,
         pick('statement_day') || null, pick('payment_day') || null,
-        req.params.id, req.user.userId]);
+        req.params.id, req.user.userId, parseInt(pick('tenure_months')) || null]);
     if (!result.rows.length) return res.status(404).json({ success: false, message: 'Wallet not found' });
     res.json({ success: true, data: decryptWallet(result.rows[0]) });
   } catch (err) { res.status(500).json({ success: false, message: 'Server error' }); }
@@ -212,10 +216,10 @@ const exportData = async (req, res) => {
     ]);
     res.json({ success: true, data: {
       exported_at: new Date().toISOString(),
-      wallets: wallets.rows,
-      transactions: transactions.rows,
+      wallets: wallets.rows.map(decryptWallet),
+      transactions: transactions.rows.map(r => decryptRow(r, ['description', 'payment_name'])),
       budgets: budgets.rows,
-      goals: goals.rows,
+      goals: goals.rows.map(decryptGoal),
       categories: categories.rows,
     }});
   } catch (err) { res.status(500).json({ success: false, message: 'Server error' }); }
@@ -225,6 +229,9 @@ const resetData = async (req, res) => {
   try {
     const uid = req.user.userId;
     const { scope } = req.body;
+    if (!['transactions', 'all', 'budgets', 'goals'].includes(scope)) {
+      return res.status(400).json({ success: false, message: 'Invalid reset scope' });
+    }
     if (scope === 'transactions') {
       await query('DELETE FROM transactions WHERE user_id=$1', [uid]);
     } else if (scope === 'all') {
@@ -232,6 +239,9 @@ const resetData = async (req, res) => {
       await query('DELETE FROM budgets WHERE user_id=$1', [uid]);
       await query('DELETE FROM saving_goals WHERE user_id=$1', [uid]);
       await query('DELETE FROM categories WHERE user_id=$1 AND is_default=false', [uid]);
+      await query('DELETE FROM recurring_transactions WHERE user_id=$1', [uid]);
+      await query('DELETE FROM net_worth_snapshots WHERE user_id=$1', [uid]);
+      await query('DELETE FROM balance_snapshots WHERE user_id=$1', [uid]).catch(() => {});
       await query('DELETE FROM wallets WHERE user_id=$1', [uid]);
     } else if (scope === 'budgets') {
       await query('DELETE FROM budgets WHERE user_id=$1', [uid]);

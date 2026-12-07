@@ -449,6 +449,7 @@ function AddFundsModal({ goal, onClose, onSaved }) {
   const mutation = useMutation({
     mutationFn: () => goalsAPI.addFunds(goal.id, parseFloat(amount)),
     onSuccess: (...a) => { track('goal_funded'); onSaved?.(...a); },
+    onError: (e) => alert(e.response?.data?.message || 'Could not add funds'),
   });
   const pct = Math.min(100, Math.round((parseFloat(goal.current_amount)||0)/(parseFloat(goal.target_amount)||1)*100));
   const clr = goal.color || '#1D4ED8';
@@ -474,7 +475,7 @@ function AddFundsModal({ goal, onClose, onSaved }) {
         </div>
         <div className="modal-actions" style={{ display:'flex', gap:10, marginTop:8, justifyContent:'flex-end' }}>
           <button className="btn btn-ghost" onClick={onClose}>Cancel</button>
-          <button className="btn btn-primary" disabled={mutation.isPending||!amount} onClick={()=>mutation.mutate()} style={{ background:`linear-gradient(135deg,${clr},${clr}dd)`, border:'none' }}>
+          <button className="btn btn-primary" disabled={mutation.isPending||!(parseFloat(amount)>0)} onClick={()=>mutation.mutate()} style={{ background:`linear-gradient(135deg,${clr},${clr}dd)`, border:'none' }}>
             {mutation.isPending ? 'Adding' : 'Add Funds'}
           </button>
         </div>

@@ -1,4 +1,5 @@
 import { useState, useMemo } from 'react';
+import { localISO } from '../lib/dates';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { motion } from 'framer-motion';
 import {
@@ -430,7 +431,7 @@ function BudgetModal({ budget, initialType='expense', onClose, onSaved }) {
     color:      budget?.color      || '#1D4ED8',
     category_id:budget?.category_id|| '',
     period:     budget?.period     || 'monthly',
-    start_date: budget?.start_date || new Date().toISOString().split('T')[0],
+    start_date: budget?.start_date || localISO(),
     type:       budget?.type       || initialType,
   });
   const isIncome = form.type === 'income';

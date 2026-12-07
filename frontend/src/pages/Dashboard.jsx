@@ -208,6 +208,7 @@ function buildDemo() {
    MAIN DASHBOARD
 ═══════════════════════════════════════════════════════════════════════ */
 export default function Dashboard() {
+  const now = new Date();
   const { user } = useAuthStore();
   const { theme } = useThemeStore();
   const navigate = useNavigate();

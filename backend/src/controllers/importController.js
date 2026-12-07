@@ -4,6 +4,7 @@ const { query } = require('../db');
 // ENOENT in serverless bundles. The lib entry skips that wrapper.
 const pdfParse  = require('pdf-parse/lib/pdf-parse.js');
 const XLSX      = require('xlsx');
+const { decrypt } = require('../utils/crypto');
 
 /* Extract text from a (possibly password-protected) PDF. pdf-parse's
    getDocument accepts a { data, password } source, so we reuse it (it already
@@ -133,11 +134,24 @@ function detectCategory(narration, merchant, isDebit) {
 ══════════════════════════════════════════════════════════════════ */
 
 /* ── HDFC Bank CSV ── */
+// Splits a CSV line honouring quotes AND keeping empty cells (so columns never shift).
+function splitCsv(line) {
+  const out = []; let cur = ''; let q = false;
+  for (let i = 0; i < line.length; i++) {
+    const ch = line[i];
+    if (ch === '"') { if (q && line[i + 1] === '"') { cur += '"'; i++; } else q = !q; }
+    else if (ch === ',' && !q) { out.push(cur.trim()); cur = ''; }
+    else cur += ch;
+  }
+  out.push(cur.trim());
+  return out;
+}
+
 function parseHDFCStatement(text) {
   const transactions = [];
   for (const line of text.split('\n')) {
     if (/Date\s*,Narration/i.test(line) || !line.trim()) continue;
-    const cols = line.split(',');
+    const cols = splitCsv(line);
     if (cols.length < 6) continue;
     const date   = normalizeDate(cols[0]?.trim());
     const narration = (cols[1]||'').trim();
@@ -174,7 +188,7 @@ function parsePaytmStatement(text) {
   for (let i = 1; i < lines.length; i++) {
     const line = lines[i];
     // Simple CSV split respecting quotes
-    const cols = line.match(/(".*?"|[^,]+)(?=,|$)/g)?.map(c => c.replace(/^"|"$/g,'').trim()) || line.split(',').map(c=>c.trim());
+    const cols = splitCsv(line);
     if (cols.length < 3) continue;
 
     let date, description, amount, type;
@@ -227,7 +241,7 @@ function parsePhonePeStatement(text) {
 
   for (let i = 1; i < lines.length; i++) {
     const line = lines[i];
-    const cols = line.match(/(".*?"|[^,]+)(?=,|$)/g)?.map(c => c.replace(/^"|"$/g,'').trim()) || line.split(',').map(c=>c.trim());
+    const cols = splitCsv(line);
     if (cols.length < 4) continue;
 
     // Try to find date (first col that looks like a date)
@@ -251,7 +265,7 @@ function parsePhonePeStatement(text) {
 
     // Detect credit/debit
     const typeHint = cols.join(' ').toLowerCase();
-    const isDebit  = typeHint.includes('debit') || typeHint.includes('paid') || typeHint.includes('dr');
+    const isDebit  = typeHint.includes('debit') || typeHint.includes('paid') || /\bdr\b/.test(typeHint);
     type = isDebit ? 'expense' : 'income';
 
     const merchant = toTitleCase(description.replace(/^(UPI-|Paid to |Received from )/i,'').split('-')[0].substring(0,40));
@@ -279,7 +293,7 @@ function parseGPayStatement(text) {
 
   for (let i = 1; i < lines.length; i++) {
     const line = lines[i];
-    const cols = line.match(/(".*?"|[^,]+)(?=,|$)/g)?.map(c => c.replace(/^"|"$/g,'').trim()) || line.split(',').map(c=>c.trim());
+    const cols = splitCsv(line);
     if (cols.length < 3) continue;
 
     const date   = normalizeDate(cols[0]);
@@ -870,36 +884,66 @@ const confirmImport = async (req, res) => {
     // Track per-wallet balance delta so we can apply one UPDATE per wallet at the end
     const walletDelta = {}; // { wallet_id: delta }
 
-    // Dedup by ref_number in a single query (instead of one per row)
-    const refs = transactions.filter(t => !t.skip && t.status !== 'matched' && t.ref_number).map(t => t.ref_number);
+    if (transactions.length > 2000) return res.status(400).json({ success:false, message:'Too many transactions in one import (max 2000)' });
+
+    // Wallets used must belong to the caller.
+    const widSet = new Set([wallet_id, ...transactions.map(t => t.wallet_id)].filter(Boolean));
+    if (widSet.size) {
+      const own = await query('SELECT id FROM wallets WHERE user_id=$1 AND id = ANY($2)', [userId, [...widSet]]);
+      if (own.rows.length !== widSet.size) return res.status(404).json({ success:false, message:'Wallet not found' });
+    }
+
+    // Validate every row up front so a bad row can never leave a half-imported batch.
+    const live = transactions.filter(t => !t.skip && t.status !== 'matched');
+    for (const tx of live) {
+      const amt = Number(tx.amount);
+      if (!['income','expense'].includes(tx.type) || !Number.isFinite(amt) || amt <= 0 || amt > 9999999999 || !tx.date || Number.isNaN(Date.parse(tx.date))) {
+        return res.status(400).json({ success:false, message:`Invalid row: ${tx.description || tx.merchant || tx.ref_number || 'transaction'} (needs income/expense type, positive amount and a valid date)` });
+      }
+    }
+
+    // Dedup: by ref_number against existing rows, plus a date|amount|type|description fallback
+    // for rows without a reference (so a double click / re-upload doesn't import twice).
+    const refs = live.filter(t => t.ref_number).map(t => t.ref_number);
     let existingRefs = new Set();
     if (refs.length) {
       const ex = await query('SELECT payment_name FROM transactions WHERE user_id=$1 AND payment_name = ANY($2)', [userId, refs]);
       existingRefs = new Set(ex.rows.map(r => r.payment_name));
     }
+    const keyOf = t => [String(t.date).slice(0, 10), Number(t.amount).toFixed(2), t.type, String(t.description || t.merchant || '').trim().toLowerCase()].join('|');
+    const existingKeys = new Set();
+    const noRef = live.filter(t => !t.ref_number);
+    if (noRef.length) {
+      const dates = noRef.map(t => String(t.date).slice(0, 10)).sort();
+      const ex = await query(
+        `SELECT to_char(transaction_date,'YYYY-MM-DD') AS d, amount, type, description FROM transactions
+         WHERE user_id=$1 AND transaction_date >= $2::date AND transaction_date < ($3::date + 1)`,
+        [userId, dates[0], dates[dates.length - 1]]
+      );
+      for (const r of ex.rows) existingKeys.add([r.d, Number(r.amount).toFixed(2), r.type, String(decrypt(r.description) || '').trim().toLowerCase()].join('|'));
+    }
 
-    // Build the rows to insert
+    // Build the rows to insert (also drops duplicates inside the same batch)
+    const seen = new Set();
     const rows = [];
     for (const tx of transactions) {
       if (tx.skip || tx.status === 'matched') { skipped++; continue; }
-      if (tx.ref_number && existingRefs.has(tx.ref_number)) { skipped++; continue; }
+      const k = tx.ref_number ? `ref:${tx.ref_number}` : keyOf(tx);
+      if ((tx.ref_number && existingRefs.has(tx.ref_number)) || (!tx.ref_number && existingKeys.has(keyOf(tx))) || seen.has(k)) { skipped++; continue; }
+      seen.add(k);
       const wid = tx.wallet_id || wallet_id || null;
-      rows.push([userId, wid, tx.category_id || null, tx.type, parseFloat(tx.amount) || 0,
+      const amt = Number(tx.amount);
+      rows.push([userId, wid, tx.category_id || null, tx.type, amt,
         tx.description || tx.merchant || 'Transaction', tx.ref_number || null, tx.date]);
-      if (wid) {
-        const sign = tx.type === 'income' ? 1 : -1;
-        walletDelta[wid] = (walletDelta[wid] || 0) + sign * (parseFloat(tx.amount) || 0);
-      }
+      if (wid) walletDelta[wid] = (walletDelta[wid] || 0) + (tx.type === 'income' ? 1 : -1) * amt;
       imported++;
     }
 
-    // Bulk INSERT in chunks (one round-trip per chunk instead of per row)
-    const CHUNK = 100;
-    for (let c = 0; c < rows.length; c += CHUNK) {
-      const slice = rows.slice(c, c + CHUNK);
+    // One INSERT statement => all-or-nothing.
+    if (rows.length) {
       const values = [];
       const params = [];
-      slice.forEach((r, i) => {
+      rows.forEach((r, i) => {
         const b = i * 8;
         values.push(`($${b+1},$${b+2},$${b+3},$${b+4},$${b+5},$${b+6},$${b+7},'completed',$${b+8})`);
         params.push(...r);

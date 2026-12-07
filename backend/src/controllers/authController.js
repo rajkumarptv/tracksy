@@ -21,10 +21,11 @@ const updateProfile = async (req, res) => {
   try {
     const { first_name, last_name, currency, language } = req.body;
     const result = await query(`
-      UPDATE users SET first_name=$1, last_name=$2, currency=$3, language=$4, updated_at=NOW()
+      UPDATE users SET first_name=COALESCE($1, first_name), last_name=COALESCE($2, last_name),
+        currency=COALESCE($3, currency), language=COALESCE($4, language), updated_at=NOW()
       WHERE id=$5
       RETURNING id, first_name, last_name, email, currency, language
-    `, [first_name, last_name, currency, language, req.user.userId]);
+    `, [first_name || null, last_name || null, currency || null, language || null, req.user.userId]);
     res.json({ success: true, user: result.rows[0] });
   } catch (err) {
     res.status(500).json({ success: false, message: 'Server error' });

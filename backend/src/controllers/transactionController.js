@@ -27,7 +27,9 @@ const BASE_SELECT = `
 const getAll = async (req, res) => {
   try {
     const userId = req.user.userId;
-    const { type, category_id, wallet_id, status, start_date, end_date, search, page = 1, limit = 20 } = req.query;
+    const { type, category_id, wallet_id, status, start_date, end_date, search } = req.query;
+    const page  = Math.max(1, parseInt(req.query.page) || 1);
+    const limit = Math.min(1000, Math.max(1, parseInt(req.query.limit) || 20));
 
     let conditions = ['t.user_id = $1'];
     let params = [userId];
@@ -43,22 +45,27 @@ const getAll = async (req, res) => {
     if (search)      { conditions.push(`t.payment_name ILIKE $${idx}`); params.push(`%${search}%`); idx++; }
 
     const where  = 'WHERE ' + conditions.join(' AND ');
-    const offset = (parseInt(page) - 1) * parseInt(limit);
+    const offset = (page - 1) * limit;
 
     const [dataRes, countRes] = await Promise.all([
       query(`${BASE_SELECT} ${where} ORDER BY t.transaction_date DESC LIMIT $${idx} OFFSET $${idx+1}`,
-        [...params, parseInt(limit), offset]),
+        [...params, limit, offset]),
       query(`SELECT COUNT(*) FROM transactions t ${where}`, params),
     ]);
+    const totalsRes = await query(
+      `SELECT COALESCE(SUM(t.amount) FILTER (WHERE t.type='income'),0) AS income,
+              COALESCE(SUM(t.amount) FILTER (WHERE t.type='expense'),0) AS expense
+       FROM transactions t ${where}`, params);
 
     res.json({
       success: true,
       data: dataRes.rows.map(decryptTx),
+      totals: { income: parseFloat(totalsRes.rows[0].income), expense: parseFloat(totalsRes.rows[0].expense) },
       pagination: {
         total: parseInt(countRes.rows[0].count),
         page:  parseInt(page),
         limit: parseInt(limit),
-        pages: Math.ceil(parseInt(countRes.rows[0].count) / parseInt(limit)),
+        pages: Math.ceil(parseInt(countRes.rows[0].count) / limit),
       },
     });
   } catch (err) {
@@ -141,8 +148,10 @@ const create = async (req, res) => {
       `, [userId, to_wallet_id, category_id || null, amount, encrypt(inDesc), encrypt(payment_name || inDesc), txStatus, txDate, pairId]);
 
       // Update balances
-      await query('UPDATE wallets SET balance = balance - $1 WHERE id=$2 AND user_id=$3', [amount, from_wallet_id, userId]);
-      await query('UPDATE wallets SET balance = balance + $1 WHERE id=$2 AND user_id=$3', [amount, to_wallet_id,   userId]);
+      if (txStatus === 'completed') {
+        await query('UPDATE wallets SET balance = balance - $1 WHERE id=$2 AND user_id=$3', [amount, from_wallet_id, userId]);
+        await query('UPDATE wallets SET balance = balance + $1 WHERE id=$2 AND user_id=$3', [amount, to_wallet_id,   userId]);
+      }
 
       const full = await query(`${BASE_SELECT} WHERE t.id=$1`, [outRes.rows[0].id]);
       recordBalanceSnapshot(userId);
@@ -162,7 +171,7 @@ const create = async (req, res) => {
       RETURNING id
     `, [userId, wallet_id, category_id, type, amount, encrypt(description), payment_name, status || 'completed', transaction_date || new Date()]);
 
-    if (wallet_id) {
+    if (wallet_id && (status || 'completed') === 'completed') {
       const sign = type === 'income' ? '+' : '-';
       await query(`UPDATE wallets SET balance = balance ${sign} $1 WHERE id=$2 AND user_id=$3`, [amount, wallet_id, userId]);
     }
@@ -178,6 +187,7 @@ const create = async (req, res) => {
 
 // Wallet balance effect of a stored transaction row (income +, expense −, transfer by direction).
 const balanceDelta = r => {
+  if (r.status && r.status !== 'completed') return 0; // pending / failed rows don't touch the balance
   const amt = parseFloat(r.amount) || 0;
   if (r.type === 'income') return amt;
   if (r.type === 'expense') return -amt;
@@ -232,7 +242,7 @@ const update = async (req, res) => {
     // Keep wallet balances in step with the edit: undo the old effect, apply the new one.
     if (old.rows.length) {
       await adjustWallet(old.rows[0].wallet_id, -balanceDelta(old.rows[0]), userId);
-      await adjustWallet(wallet_id, balanceDelta({ type, amount }), userId);
+      await adjustWallet(wallet_id, balanceDelta({ type, amount, status }), userId);
     }
     const full = await query(`${BASE_SELECT} WHERE t.id=$1`, [result.rows[0].id]);
     recordBalanceSnapshot(userId);
@@ -257,12 +267,12 @@ const remove = async (req, res) => {
     let removed;
     if (check.rows[0].type === 'transfer' && check.rows[0].transfer_pair_id) {
       removed = await query(
-        'DELETE FROM transactions WHERE transfer_pair_id=$1 AND user_id=$2 RETURNING wallet_id, type, amount, transfer_direction',
+        'DELETE FROM transactions WHERE transfer_pair_id=$1 AND user_id=$2 RETURNING wallet_id, type, amount, transfer_direction, status',
         [check.rows[0].transfer_pair_id, userId]
       );
     } else {
       removed = await query(
-        'DELETE FROM transactions WHERE id=$1 AND user_id=$2 RETURNING wallet_id, type, amount, transfer_direction',
+        'DELETE FROM transactions WHERE id=$1 AND user_id=$2 RETURNING wallet_id, type, amount, transfer_direction, status',
         [req.params.id, userId]
       );
     }

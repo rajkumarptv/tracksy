@@ -8,7 +8,8 @@ const getAll = async (req, res) => {
     const userId = req.user.userId;
     const { month, year } = req.query;
     const now = new Date();
-    const m = parseInt(month) || now.getMonth() + 1;
+    const pm = parseInt(month);
+    const m = pm >= 1 && pm <= 12 ? pm : now.getMonth() + 1;
     const y = parseInt(year) || now.getFullYear();
     const iso = d => d.toISOString().slice(0, 10);
     const monthStart = `${y}-${String(m).padStart(2,'0')}-01`;

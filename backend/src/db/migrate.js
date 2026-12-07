@@ -140,6 +140,9 @@ const migrate = async () => {
     await client.query(`ALTER TABLE categories ADD COLUMN IF NOT EXISTS icon VARCHAR(40)`);
     await client.query(`ALTER TABLE wallets ADD COLUMN IF NOT EXISTS statement_day INTEGER`);
     await client.query(`ALTER TABLE wallets ADD COLUMN IF NOT EXISTS payment_day INTEGER`);
+    await client.query(`ALTER TABLE saving_goals ADD COLUMN IF NOT EXISTS priority VARCHAR(10) DEFAULT 'Medium'`);
+    await client.query(`ALTER TABLE saving_goals ADD COLUMN IF NOT EXISTS description TEXT`);
+    await client.query(`ALTER TABLE wallets ADD COLUMN IF NOT EXISTS tenure_months INTEGER`);
 
     await client.query(`ALTER TABLE transactions ADD COLUMN IF NOT EXISTS transfer_pair_id UUID`);
     await client.query(`ALTER TABLE transactions ADD COLUMN IF NOT EXISTS transfer_direction VARCHAR(3) CHECK (transfer_direction IN ('out','in'))`);

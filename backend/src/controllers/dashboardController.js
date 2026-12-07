@@ -1,5 +1,6 @@
 const { query } = require('../db');
 const { decryptRow } = require('../utils/crypto');
+const { toYMD, addDays } = require('../utils/dates');
 
 const TX_DEC_KEYS = ['description', 'wallet_name', 'payment_name'];
 const decryptTx   = row => decryptRow(row, TX_DEC_KEYS);
@@ -30,7 +31,8 @@ const getSummary = async (req, res) => {
       prevEnd   = start_date; // exclusive upper bound
     } else {
       // ── Month / Year range ─────────────────────────
-      const m = parseInt(month) || now.getMonth() + 1;
+      const pm = parseInt(month);
+      const m = pm >= 1 && pm <= 12 ? pm : now.getMonth() + 1;
       const y = parseInt(year)  || now.getFullYear();
       startDate = `${y}-${String(m).padStart(2,'0')}-01`;
       endDate   = m === 12 ? `${y+1}-01-01` : `${y}-${String(m+1).padStart(2,'0')}-01`;
@@ -159,7 +161,7 @@ const getRecentTransactions = async (req, res) => {
       params.push(wallet_id);
     }
 
-    params.push(parseInt(limit));
+    params.push(Math.min(200, Math.max(1, parseInt(limit) || 5)));
     const whereClause = conditions.join(' AND ');
 
     const result = await query(`
@@ -237,7 +239,7 @@ const getAnalyticsStats = async (req, res) => {
     const y = parseInt(year) || now.getFullYear();
     const startDate = `${y}-01-01`;
     const endDate = `${y+1}-01-01`;
-    const daysInYear = y % 4 === 0 ? 366 : 365;
+    const daysInYear = (y % 4 === 0 && y % 100 !== 0) || y % 400 === 0 ? 366 : 365;
     const daysSoFar = Math.min(daysInYear, Math.ceil((now - new Date(startDate)) / 86400000));
 
     const [statsRes, maxTxRes] = await Promise.all([
@@ -303,7 +305,7 @@ const getBalanceHistory = async (req, res) => {
       if (t.type === 'transfer') return t.transfer_direction === 'in' ? a : -a;
       return 0;
     };
-    const dayKey = (d) => new Date(d).toISOString().split('T')[0];
+    const dayKey = (d) => toYMD(new Date(d));
     const dayDelta = {};
     let totalDelta = 0;
     txRes.rows.forEach(t => { const d = delta(t); totalDelta += d; dayDelta[dayKey(t.transaction_date)] = (dayDelta[dayKey(t.transaction_date)] || 0) + d; });
@@ -311,9 +313,8 @@ const getBalanceHistory = async (req, res) => {
     // Balance just before start_date, then walk forward day by day
     let run = currentBal - totalDelta;
     const out = [];
-    const end = new Date(end_date);
-    for (let d = new Date(start_date); d <= end; d.setDate(d.getDate() + 1)) {
-      const key = d.toISOString().split('T')[0];
+    const endKey = toYMD(end_date);
+    for (let key = toYMD(start_date); key <= endKey; key = addDays(key, 1)) {
       run += (dayDelta[key] || 0);
       out.push({ date: key, balance: Math.round(run * 100) / 100 });
     }
